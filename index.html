@@ -17,7 +17,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 /* Aquí se pegan los datos de Firebase (Configuración del proyecto > Tus apps > Configuración del SDK). */
-window.FB_CONFIG={apiKey:"PEGAR_AQUI",authDomain:"",projectId:"",storageBucket:"",messagingSenderId:"",appId:""};
+window.FB_CONFIG={apiKey:"AIzaSyDu4RiZbF1KzvAFXJwMGa30dc2GygKXLaA",authDomain:"cuentas-mototaxi.firebaseapp.com",projectId:"cuentas-mototaxi",storageBucket:"cuentas-mototaxi.firebasestorage.app",messagingSenderId:"599344247422",appId:"1:599344247422:web:773d52cd85282b77089e2f"};
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
@@ -642,32 +642,36 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     var o=lsRead();o.dias=o.dias||{};o.dias[k]=r;lsWrite(o);return Promise.resolve();
   }
   function delDay(k){
+    var o=lsRead();if(o.dias)delete o.dias[k];lsWrite(o);
     if(store){return store.collection('dias').doc(k).delete()}
-    var o=lsRead();if(o.dias)delete o.dias[k];lsWrite(o);return Promise.resolve();
+    return Promise.resolve();
   }
   function saveRet(id,r){
     if(store){return store.collection('retiros').doc(id).set(r)}
     var o=lsRead();o.retiros=o.retiros||{};o.retiros[id]=r;lsWrite(o);return Promise.resolve();
   }
   function delRet(id){
+    var o=lsRead();if(o.retiros)delete o.retiros[id];lsWrite(o);
     if(store){return store.collection('retiros').doc(id).delete()}
-    var o=lsRead();if(o.retiros)delete o.retiros[id];lsWrite(o);return Promise.resolve();
+    return Promise.resolve();
   }
   function saveCierre(ym,o){
     if(store){return store.collection('cierres').doc(ym).set(o)}
     var x=lsRead();x.cierres=x.cierres||{};x.cierres[ym]=o;lsWrite(x);return Promise.resolve();
   }
   function delCierre(ym){
+    var x=lsRead();if(x.cierres)delete x.cierres[ym];lsWrite(x);
     if(store){return store.collection('cierres').doc(ym).delete()}
-    var x=lsRead();if(x.cierres)delete x.cierres[ym];lsWrite(x);return Promise.resolve();
+    return Promise.resolve();
   }
   function saveTq(id,r){
     if(store){return store.collection('tanqueos').doc(id).set(r)}
     var o=lsRead();o.tanqueos=o.tanqueos||{};o.tanqueos[id]=r;lsWrite(o);return Promise.resolve();
   }
   function delTq(id){
+    var o=lsRead();if(o.tanqueos)delete o.tanqueos[id];lsWrite(o);
     if(store){return store.collection('tanqueos').doc(id).delete()}
-    var o=lsRead();if(o.tanqueos)delete o.tanqueos[id];lsWrite(o);return Promise.resolve();
+    return Promise.resolve();
   }
   function saveCfg(c){
     if(store){return store.collection('config').doc('main').set(c)}
@@ -791,9 +795,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
   });
   $('borrar').addEventListener('click',function(){
     var k=$('fecha').value;if(!dias[k])return;if(isClosed(k)){setMsg('msg','Ese mes está cerrado. Reábrelo para borrar.');return}
-    if(!this.dataset.sure){this.dataset.sure='1';this.textContent='Toca otra vez para borrar';var b=this;setTimeout(function(){delete b.dataset.sure;b.textContent='Borrar'},3000);return}
+    if(!this.dataset.sure){this.dataset.sure='1';this.textContent='Toca otra vez para borrar';var b=this;setTimeout(function(){delete b.dataset.sure;b.textContent='Borrar'},6000);return}
     delete this.dataset.sure;this.textContent='Borrar';
-    delete dias[k];loadDay();delDay(k).then(function(){setMsg('msg','Día borrado.')});
+    delete dias[k];loadDay();delDay(k).then(function(){setMsg('msg','Día borrado.')}).catch(function(e){setMsg('msg','No se pudo borrar en la base ('+((e&&e.code)||'error')+'). Revisa las reglas de Firestore.')});
   });
   $('cfgSave').addEventListener('click',function(){
     var c={cuota:num($('cuota').value),periodo:$('periodo').value,diasTrab:num($('diasTrab').value),tqMonto:num($('tqMonto').value),tqDias:num($('tqDias').value),ahorro:num($('ahCfg').value),papSoat:num($('papSoat').value),papTec:num($('papTec').value),papImp:num($('papImp').value),mAceite:num($('mAceite').value),mLlantas:num($('mLlantas').value),mFrenos:num($('mFrenos').value),mKit:num($('mKit').value),papOtros:num($('papOtros').value),sueldo:num($('sdCfg').value),ahPers:num($('ahpCfg').value),base:cfg.base||0,v:2};
