@@ -5,6 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cuentas Mototaxi</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f5c4d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cuentas Mototaxi">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* Aquí se pegan los datos de Firebase (Configuración del proyecto > Tus apps > Configuración del SDK). */
+window.FB_CONFIG={apiKey:"PEGAR_AQUI",authDomain:"",projectId:"",storageBucket:"",messagingSenderId:"",appId:""};
+</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
 /* Layout: una columna tipo celular. Arriba el resultado del día, luego el registro, el mes y el historial. */
@@ -309,6 +323,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     </details>
     <details class="grp"><summary><span>Arreglos pequeños (por día)</span><b id="sAh"></b></summary>
       <div class="grid"><label>Pinchazo, repuestos, imprevistos<input id="ahCfg" inputmode="numeric" autocomplete="off"></label></div>
+    </details>
+    <details class="grp"><summary><span>Compartir con mi esposo</span><b id="sSync"></b></summary>
+      <div class="grid"><label class="full">Código de la familia (el mismo en los dos celulares)<input id="famCode" autocomplete="off" autocapitalize="none" placeholder="ej. mototaxi-4821-casa"></label></div>
+      <button class="btn" id="famSave" style="width:100%;margin-top:10px">Conectar</button>
+      <div class="msg" id="famMsg" role="status"></div>
     </details>
     <p class="note" id="cfgNote"></p>
     <button class="btn" id="cfgSave" style="width:100%">Guardar cuentas fijas</button>
@@ -669,6 +688,27 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     renderResumenCfg();$('cfgNote').textContent='Gasolina: '+fmt(cfg.tqMonto)+' cada '+cfg.tqDias+' día(s) = '+fmt(cfg.tqDias>0?Math.round(cfg.tqMonto/cfg.tqDias):0)+' por día.'+(gasReal()?' Como ya anotaste tanqueos, uso tu promedio real: '+fmt(cfg.gasolina)+' por día.':'')+' Si el tanque te dura más de lo calculado, lo que sobre es ganancia. La cuota se reparte entre los días que trabajas: '+fmt(cuotaDia())+' por día trabajado. Cada día se compara contra eso más la gasolina y el salvavidas (mantenimiento y papeles). Papeles y mantenimiento = '+fmt(papelesAnio()+mantAnio())+' al año, o '+fmt(papelesDia())+' por día trabajado. Las motos de hasta 125 cc no pagan impuesto vehicular. El almuerzo va dentro de tu sueldo diario.';
   }
 
+  var FAM='cuentas-mototaxi-fam';
+  function famGet(){try{return (localStorage.getItem(FAM)||'').trim()}catch(e){return ''}}
+  function setSync(t){var e=$('sSync');if(e)e.textContent=t}
+  function conectar(){
+    var code=famGet(),c=window.FB_CONFIG;
+    $('famCode').value=code;
+    if(!code){setSync('Solo este celular');return Promise.resolve(null)}
+    if(!window.firebase||!c||!c.apiKey||c.apiKey.indexOf('PEGAR')===0){setSync('Falta configurar');return Promise.resolve(null)}
+    try{
+      if(!firebase.apps.length)firebase.initializeApp(c);
+      var fs=firebase.firestore();
+      fs.enablePersistence({synchronizeTabs:true}).catch(function(){});
+      return firebase.auth().signInAnonymously().then(function(){setSync('Compartido');return fs.collection('familias').doc(code)}).catch(function(){setSync('Sin conexión');return null});
+    }catch(e){setSync('Error');return Promise.resolve(null)}
+  }
+  $('famSave').addEventListener('click',function(){
+    var v=$('famCode').value.trim().toLowerCase().replace(/[^a-z0-9-]/g,'');
+    if(v.length<8){setMsg('famMsg','Escribe un código de al menos 8 letras o números.');return}
+    try{localStorage.setItem(FAM,v)}catch(e){}
+    setMsg('famMsg','Listo. Reconectando…');setTimeout(function(){location.reload()},800);
+  });
   function init(){
     var hoy=new Date();$('hoy').textContent=larga(iso(hoy));
     $('fecha').value=iso(hoy);
@@ -676,7 +716,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     if(o.cfg)cfg=mk(o.cfg);
     dias=o.dias||{};retiros=o.retiros||{};cierres=o.cierres||{};tanqueos=o.tanqueos||{};applyGas();
     applyCfgToForm();loadDay();
-    (window.claude&&window.claude.use?window.claude.use('db'):Promise.resolve(null)).then(function(db){
+    conectar().then(function(db){
       if(!db)return;
       store=db;
       var timer=setTimeout(function(){},10000);
