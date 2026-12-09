@@ -217,6 +217,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       <h2>Registro del día</h2>
       <div class="grid">
         <label class="full">Fecha<input type="date" id="fecha"></label>
+        <label class="full">Base de cambio (sencillo con el que inicio; no se suma)<input id="baseCfg" inputmode="numeric" placeholder="0" autocomplete="off"></label>
         <label>Lo que entró (carreras)<input id="ingreso" inputmode="numeric" placeholder="0" autocomplete="off"></label>
         <label>N.º de carreras<input id="carreras" inputmode="numeric" placeholder="0" autocomplete="off"></label>
         <label>Gasolina de hoy (promedio)<input id="gasolina" inputmode="numeric" autocomplete="off"></label>
@@ -319,7 +320,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 
 <script>
 (function(){
-  var DEF={cuota:300000,periodo:'mensual',diasTrab:22,gasolina:16667,tqMonto:50000,tqDias:3,ahorro:5000,papSoat:343300,papTec:247490,papImp:0,papOtros:0,mAceite:0,mLlantas:0,mFrenos:0,mKit:0,sueldo:50000,ahPers:5000};
+  var DEF={base:0,cuota:300000,periodo:'mensual',diasTrab:22,gasolina:16667,tqMonto:50000,tqDias:3,ahorro:5000,papSoat:343300,papTec:247490,papImp:0,papOtros:0,mAceite:0,mLlantas:0,mFrenos:0,mKit:0,sueldo:50000,ahPers:5000};
   var DIAS_DEF={mensual:22,quincenal:11,semanal:5};
   function mk(x){
     var viejo=!!x&&x.v!==2&&Object.keys(x).length>0;
@@ -663,6 +664,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     $('sAh').textContent=fmt(cfg.ahorro);
   }
   function applyCfgToForm(){
+    $('baseCfg').value=dots(cfg.base);
     $('cuota').value=dots(cfg.cuota);$('periodo').value=cfg.periodo;$('diasTrab').value=String(cfg.diasTrab);$('tqMonto').value=dots(cfg.tqMonto);$('tqDias').value=String(cfg.tqDias);$('ahCfg').value=dots(cfg.ahorro);$('papSoat').value=dots(cfg.papSoat);$('papTec').value=dots(cfg.papTec);$('papImp').value=dots(cfg.papImp);$('mAceite').value=dots(cfg.mAceite);$('mLlantas').value=dots(cfg.mLlantas);$('mFrenos').value=dots(cfg.mFrenos);$('mKit').value=dots(cfg.mKit);$('papOtros').value=dots(cfg.papOtros);$('sdCfg').value=dots(cfg.sueldo);$('ahpCfg').value=dots(cfg.ahPers);$('ahTxt').textContent='Aplicar ahorro (-'+fmt(cfg.ahPers)+')';
     renderResumenCfg();$('cfgNote').textContent='Gasolina: '+fmt(cfg.tqMonto)+' cada '+cfg.tqDias+' día(s) = '+fmt(cfg.tqDias>0?Math.round(cfg.tqMonto/cfg.tqDias):0)+' por día.'+(gasReal()?' Como ya anotaste tanqueos, uso tu promedio real: '+fmt(cfg.gasolina)+' por día.':'')+' Si el tanque te dura más de lo calculado, lo que sobre es ganancia. La cuota se reparte entre los días que trabajas: '+fmt(cuotaDia())+' por día trabajado. Cada día se compara contra eso más la gasolina y el salvavidas (mantenimiento y papeles). Papeles y mantenimiento = '+fmt(papelesAnio()+mantAnio())+' al año, o '+fmt(papelesDia())+' por día trabajado. Las motos de hasta 125 cc no pagan impuesto vehicular. El almuerzo va dentro de tu sueldo diario.';
   }
@@ -731,6 +733,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     else{delete cierres[ym];all();delCierre(ym)}
   });
   $('ahCheck').addEventListener('change',renderLive);
+  $('baseCfg').addEventListener('input',function(){this.value=dots(num(this.value))});
+  $('baseCfg').addEventListener('change',function(){cfg.base=num(this.value);saveCfg(cfg).catch(function(){})});
   $('fecha').addEventListener('change',function(){if(this.value)loadDay()});
   $('periodo').addEventListener('change',function(){var p=this.value;$('diasTrab').value=String(DIAS_DEF[p])});
 
@@ -752,7 +756,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     delete dias[k];loadDay();delDay(k).then(function(){setMsg('msg','Día borrado.')});
   });
   $('cfgSave').addEventListener('click',function(){
-    var c={cuota:num($('cuota').value),periodo:$('periodo').value,diasTrab:num($('diasTrab').value),tqMonto:num($('tqMonto').value),tqDias:num($('tqDias').value),ahorro:num($('ahCfg').value),papSoat:num($('papSoat').value),papTec:num($('papTec').value),papImp:num($('papImp').value),mAceite:num($('mAceite').value),mLlantas:num($('mLlantas').value),mFrenos:num($('mFrenos').value),mKit:num($('mKit').value),papOtros:num($('papOtros').value),sueldo:num($('sdCfg').value),ahPers:num($('ahpCfg').value),v:2};
+    var c={cuota:num($('cuota').value),periodo:$('periodo').value,diasTrab:num($('diasTrab').value),tqMonto:num($('tqMonto').value),tqDias:num($('tqDias').value),ahorro:num($('ahCfg').value),papSoat:num($('papSoat').value),papTec:num($('papTec').value),papImp:num($('papImp').value),mAceite:num($('mAceite').value),mLlantas:num($('mLlantas').value),mFrenos:num($('mFrenos').value),mKit:num($('mKit').value),papOtros:num($('papOtros').value),sueldo:num($('sdCfg').value),ahPers:num($('ahpCfg').value),base:cfg.base||0,v:2};
     if(!c.cuota||!c.diasTrab){setMsg('cfgMsg','Escribe la cuota y los días que trabajas.');return}
     if(!c.tqDias){setMsg('cfgMsg','Escribe cada cuántos días tanqueas.');return}
     c=mk(c);cfg=c;applyGas();applyCfgToForm();loadDay();
