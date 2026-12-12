@@ -239,6 +239,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .mas summary{text-align:center;padding:4px}
 .viajes{padding:0 0 10px;overflow-x:auto}
 .viajes .tbl td,.viajes .tbl th{padding:5px 3px}
+.ogit .x{font:inherit;background:none;border:1px solid var(--line);border-radius:6px;color:var(--bad);padding:2px 7px;cursor:pointer}
+.og{display:flex;flex-direction:column;gap:6px}
+.ogh,.ogit{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ogh span,.ogit span{flex:1}
+.ogf{display:grid;grid-template-columns:1fr 100px;gap:6px;align-items:center}
+.ogf input{min-width:0;width:100%}
 .viajes .x{font:inherit;background:none;border:1px solid var(--line);border-radius:6px;color:var(--bad);padding:2px 7px;cursor:pointer}
 .viajes .res{font-size:12px;color:var(--muted);margin-top:4px}
 @media not all and (min-width:900px) and (min-height:520px){
@@ -290,6 +296,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 #alarma{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px}
 #alarma>div{background:var(--card);border:3px solid var(--accent);border-radius:14px;padding:18px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:8px;text-align:center}
 #alarma b{font-size:22px}#alarma p{margin:0}#alarma a{text-decoration:none}
+#famBox.lock>:not(summary):not(#candado){display:none!important}
+#famBox:not(.lock)>#candado{display:none}
+#famBox.lock summary>span,#famBox.lock #sSync{display:none}
+#famBox.lock summary{justify-content:flex-end}
+#famBox.lock summary::after{display:none}
+#famBox.lock summary::before{content:"🔒";display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:8px;background:var(--accent);font-size:19px}
 </style>
 </head>
 <body>
@@ -325,7 +337,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       <h2>Registro del día</h2>
       <div class="caja c1">
         <label>Fecha<input type="date" id="fecha"></label>
-        <div class="par"><label>Otros gastos<input id="otros" inputmode="numeric" placeholder="0" autocomplete="off"></label><label>Nota del día<input id="nota" placeholder="Ej: llovió, pinchazo" autocomplete="off"></label></div>
+        <label>Nota del día<input id="nota" placeholder="Ej: llovió, pinchazo" autocomplete="off"></label>
+        <div class="og"><div class="ogh"><span>Otros gastos</span><b id="ogTot">$0</b><button type="button" class="mas1" id="ogMas" aria-expanded="false" aria-controls="ogForm" aria-label="Agregar gasto">+</button></div>
+          <div id="ogForm" class="cform" hidden><div class="ogf"><input id="ogCon" placeholder="Concepto: ej. pinchazo" aria-label="Concepto del gasto" autocomplete="off"><input id="ogVal" inputmode="numeric" placeholder="Valor" aria-label="Valor del gasto" autocomplete="off"></div><button type="button" class="btn" id="ogAdd">Anotar gasto</button></div>
+          <div id="ogLista"></div><div class="msg" id="ogMsg" role="status"></div></div>
+        <input type="hidden" id="otros">
         <label class="chk"><input type="checkbox" id="ahCheck"><span id="ahTxt">Aplicar ahorro</span></label>
         <div class="msg" id="msg" role="status"></div>
         <input type="hidden" id="ingreso"><input type="hidden" id="carreras"><input type="hidden" id="gasolina">
@@ -441,10 +457,15 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     <details class="grp"><summary><span>Arreglos pequeños (por día)</span><b id="sAh"></b></summary>
       <div class="grid"><label>Pinchazo, repuestos, imprevistos<input id="ahCfg" inputmode="numeric" autocomplete="off"></label></div>
     </details>
-    <details class="grp"><summary><span>Compartir con mi esposo</span><b id="sSync"></b></summary>
+    <details class="grp lock" id="famBox"><summary><span>Compartir con mi esposo</span><b id="sSync"></b></summary>
+    <div id="candado" class="caja cform"><b id="cvTit">Cuentas protegidas</b>
+      <label>Contraseña<input type="password" id="cvPass" autocomplete="off"></label>
+      <label id="cvRep" hidden>Repite la contraseña<input type="password" id="cvPass2" autocomplete="off"></label>
+      <button type="button" class="btn" id="cvBtn">Ver</button><div class="msg" id="cvMsg" role="status"></div></div>
       <div class="grid"><label class="full">Código de la familia (el mismo en los dos celulares)<input id="famCode" autocomplete="off" autocapitalize="none" placeholder="ej. mototaxi-4821-casa"></label></div>
       <button class="btn" id="famSave" style="width:100%;margin-top:10px">Conectar</button>
       <div class="msg" id="famMsg" role="status"></div>
+    <button type="button" class="btn ghost" id="cvCambiar">Cambiar contraseña</button>
     </details>
     <p class="note" id="cfgNote"></p>
     <button class="btn" id="cfgSave" style="width:100%">Guardar cuentas fijas</button>
@@ -525,12 +546,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     var l=viajesDe(k).slice().sort(function(a,b){return a.hora.localeCompare(b.hora)});
     var box=document.createElement('div');box.className='viajes';
     var t=document.createElement('table');t.className='tbl';
-    t.innerHTML='<tr><th>#</th><th>Hora</th><th>Valor</th><th>Km</th><th>Por km</th><th>Min</th><th></th></tr>';
+    var hayKm=l.some(function(v){return v.km>0});
+    t.innerHTML='<tr><th>#</th><th>Hora</th><th>Valor</th>'+(hayKm?'<th>Por km</th>':'')+'<th></th></tr>';
     var n0=Math.max(0,(dias[k].carreras||0)-l.length),tot=0,km=0,conKm=0;
     l.forEach(function(v,i){
       tot+=v.valor;if(v.km>0){km+=v.km;conKm+=v.valor}
       var tr=t.insertRow();
-      [String(n0+i+1),hora12(v.hora),fmt(v.valor),v.km?coma(v.km):'-',v.km>0?fmt(v.valor/v.km):'-',v.min?String(v.min):'-'].forEach(function(x){tr.insertCell().textContent=x});
+      [String(n0+i+1),hora12(v.hora),fmt(v.valor)].concat(hayKm?[v.km>0?fmt(v.valor/v.km):'-']:[]).forEach(function(x){tr.insertCell().textContent=x});
       var b=document.createElement('button');b.type='button';b.className='x';b.textContent='✕';b.setAttribute('aria-label','Quitar carrera');
       b.addEventListener('click',function(){
         if(!b.dataset.sure){b.dataset.sure='1';b.textContent='¿Quitar?';setTimeout(function(){delete b.dataset.sure;b.textContent='✕'},3000);return}
@@ -568,6 +590,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     this.firstChild.textContent=abrir?'−':'+';
     if(abrir)this.scrollIntoView({block:'start'});
   });
+  $('ogVal').addEventListener('input',function(){this.value=dots(num(this.value))});
+  $('ogMas').addEventListener('click',function(){
+    var abrir=$('ogForm').hidden;$('ogForm').hidden=!abrir;this.setAttribute('aria-expanded',abrir?'true':'false');this.textContent=abrir?'−':'+';
+    if(abrir)$('ogCon').focus();
+  });
+  $('ogAdd').addEventListener('click',function(){
+    var k=$('fecha').value,m=num($('ogVal').value),c=$('ogCon').value.trim()||'Otro gasto';
+    if(!k||!m){setMsg('ogMsg','Escribe el valor del gasto.');return}
+    if(cambiarGasto(k,{id:'g'+Date.now(),concepto:c,monto:m},1)){$('ogCon').value='';$('ogVal').value=''}
+  });
   $('verHist').addEventListener('click',function(){
     var abrir=$('hoyViajes').hidden;$('hoyViajes').hidden=!abrir;this.setAttribute('aria-expanded',abrir?'true':'false');
     this.firstChild.textContent=abrir?'Carreras ▴':'Carreras ▾';
@@ -584,7 +616,46 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     if(cambiarViaje(k,v,1)){$('vValor').value='';$('vKm').value='';$('vMin').value='';horaMia=false;ponerHora();porKm()}
   });
 
+  // otros gastos: uno por concepto; "otros" guarda la suma
+  function listaGastos(r){return r&&r.gastos&&r.gastos.length?r.gastos:(r&&r.otros>0?[{id:'g0',concepto:'Otros gastos',monto:r.otros}]:[])}
+  function cambiarGasto(k,g,signo){
+    if(isClosed(k)){setMsg('ogMsg','Ese mes está cerrado. Reábrelo para cambiarlo.');return false}
+    guardarPend();
+    var antes=dias[k],r=Object.assign({},antes||form(),{fecha:k}),p;
+    if(!antes)r.nota=$('nota').value.trim();
+    var lista=listaGastos(antes).filter(function(x){return x.id!==g.id});
+    if(signo>0)lista.push(g);
+    r.gastos=lista;r.otros=lista.reduce(function(a,x){return a+x.monto},0);
+    if(!trabajado(r)&&!r.nota&&!r.ahp&&!(r.viajes&&r.viajes.length)){delete dias[k];p=delDay(k)}
+    else{
+      dias[k]=r;
+      if(store&&antes){
+        var F=firebase.firestore.FieldValue;
+        p=store.collection('dias').doc(k).set(antes.gastos&&antes.gastos.length?{gastos:signo>0?F.arrayUnion(g):F.arrayRemove(g),otros:F.increment(signo*g.monto)}:{gastos:lista,otros:r.otros},{merge:true});
+      }else p=saveDay(k,r);
+    }
+    loadDay();
+    p.then(function(){setMsg('ogMsg',signo>0?'Gasto anotado.':'Gasto quitado.')}).catch(function(){setMsg('ogMsg','Quedó solo en este celular.')});
+    return true;
+  }
+  function renderGastos(){
+    var k=$('fecha').value,box=$('ogLista'),tot=0;box.innerHTML='';
+    listaGastos(dias[k]).forEach(function(g){
+      tot+=g.monto;
+      var d=document.createElement('div');d.className='ogit';
+      var n=document.createElement('span');n.textContent=g.concepto;
+      var v=document.createElement('b');v.textContent=fmt(g.monto);
+      var x=document.createElement('button');x.type='button';x.className='x';x.textContent='✕';x.setAttribute('aria-label','Quitar gasto');
+      x.addEventListener('click',function(){
+        if(!x.dataset.sure){x.dataset.sure='1';x.textContent='¿Quitar?';setTimeout(function(){delete x.dataset.sure;x.textContent='✕'},3000);return}
+        cambiarGasto(k,g,-1);
+      });
+      d.append(n,v,x);box.appendChild(d);
+    });
+    $('ogTot').textContent=fmt(tot);
+  }
   function renderEnc(){
+    renderGastos();
     var f=$('fecha').value,r=form(),c=calc(r),esHoy=f===iso(new Date());
     $('eLlevaT').textContent=esHoy?'Llevas hoy':'El '+parse(f||iso(new Date())).getDate()+' llevaste';
     $('eLleva').textContent=fmt(r.ingreso);$('eNum').textContent=r.carreras;
@@ -615,7 +686,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
   function anotarPend(){
     var k=$('fecha').value;if(!k)return;
     if(isClosed(k)){setMsg('msg','Ese mes está cerrado. Reábrelo para cambiarlo.');return}
-    var f=form();pend={k:k,base:f,c:{otros:num($('otros').value),nota:$('nota').value.trim(),ahp:f.ahp}};
+    var f=form();pend={k:k,base:f,c:{nota:$('nota').value.trim(),ahp:f.ahp}};
     clearTimeout(tPend);tPend=setTimeout(guardarPend,900);
   }
   function guardarPend(){
@@ -958,7 +1029,32 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 
   var FIJO=window.matchMedia('(min-width:900px) and (min-height:520px)');
   var pg=null;
+  // contraseña para ver las cuentas fijas
+  var cvNueva=false,cfgNube=false;
+  function huella(t){var h=2166136261,x='mototaxi:'+t;for(var i=0;i<x.length;i++){h^=x.charCodeAt(i);h=Math.imul(h,16777619)}return String(h>>>0)}
+  function pintarCandado(){
+    var crear=cvNueva||!cfg.clave;
+    $('cvTit').textContent=crear?'Crea una contraseña para ver esta parte':'Escribe la contraseña';
+    $('cvRep').hidden=!crear;$('cvBtn').textContent=crear?'Guardar contraseña':'Ver';
+  }
+  function cerrarCandado(){$('famBox').classList.add('lock');$('famBox').open=false;$('cvPass').value='';$('cvPass2').value='';setMsg('cvMsg','');pintarCandado()}
+  function abrirCandado(){
+    var p=$('cvPass').value,crear=cvNueva||!cfg.clave;
+    if(crear){
+      if(famGet()&&!cfgNube){setMsg('cvMsg','Conectando con las cuentas compartidas. Intenta en un momento.');return}
+      if(p.length<4){setMsg('cvMsg','Usa al menos 4 números o letras.');return}
+      if(p!==$('cvPass2').value){setMsg('cvMsg','Las dos contraseñas no son iguales.');return}
+      cfg.clave=huella(p);cvNueva=false;
+      (store?store.collection('config').doc('main').set({clave:cfg.clave},{merge:true}):saveCfg(cfg)).catch(function(){});
+    }else if(huella(p)!==cfg.clave){setMsg('cvMsg','Contraseña incorrecta.');return}
+    $('cvPass').value='';$('cvPass2').value='';setMsg('cvMsg','');$('famBox').classList.remove('lock');
+  }
+  $('cvBtn').addEventListener('click',abrirCandado);
+  ['cvPass','cvPass2'].forEach(function(id){$(id).addEventListener('keydown',function(e){if(e.key==='Enter')abrirCandado()})});
+  $('cvCambiar').addEventListener('click',function(){cvNueva=true;cerrarCandado()});
+  document.addEventListener('visibilitychange',function(){if(document.hidden)cerrarCandado()});
   function ir(t){
+    if(t!=='cfg'){cvNueva=false;cerrarCandado()}else pintarCandado();
     var fijo=FIJO.matches;
     if(!t||(fijo&&t==='hoy'))t=fijo?'resumen':(t||'hoy');
     pg=t;
@@ -1061,7 +1157,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       store=db;
       var timer=setTimeout(function(){},10000);
       db.collection('config').doc('main').onSnapshot(function(s){
-        if(s.exists){cfg=mk(s.data());applyGas();applyCfgToForm();if(!loaded||true)loadDayKeep()}
+        if(s.exists||!s.metadata.fromCache)cfgNube=true;
+        if(s.exists){var cl=cfg.clave;cfg=mk(s.data());if(!cfg.clave&&cl)cfg.clave=cl;applyGas();applyCfgToForm();if(!loaded||true)loadDayKeep();pintarCandado()}
       },function(){});
       db.collection('tanqueos').onSnapshot(function(q){
         var m={};q.docs.forEach(function(d){m[d.id]=d.data()});
@@ -1126,7 +1223,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
   $('fecha').addEventListener('change',function(){if(this.value){guardarPend();loadDay()}});
   $('periodo').addEventListener('change',function(){var p=this.value;$('diasTrab').value=String(DIAS_DEF[p])});
 
-  ['otros','nota','ahCheck'].forEach(function(id){
+  ['nota','ahCheck'].forEach(function(id){
     $(id).addEventListener('input',anotarPend);
     $(id).addEventListener('change',function(){anotarPend();guardarPend()});
   });
@@ -1140,6 +1237,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     var c={cuota:num($('cuota').value),periodo:$('periodo').value,diasTrab:num($('diasTrab').value),tqMonto:num($('tqMonto').value),tqDias:num($('tqDias').value),ahorro:num($('ahCfg').value),papSoat:num($('papSoat').value),papTec:num($('papTec').value),papImp:num($('papImp').value),mAceite:num($('mAceite').value),mLlantas:num($('mLlantas').value),mFrenos:num($('mFrenos').value),mKit:num($('mKit').value),papOtros:num($('papOtros').value),sueldo:num($('sdCfg').value),ahPers:num($('ahpCfg').value),base:cfg.base||0,v:2};
     if(!c.cuota||!c.diasTrab){setMsg('cfgMsg','Escribe la cuota y los días que trabajas.');return}
     if(!c.tqDias){setMsg('cfgMsg','Escribe cada cuántos días tanqueas.');return}
+    if(cfg.clave)c.clave=cfg.clave;
     c=mk(c);cfg=c;applyGas();applyCfgToForm();loadDay();
     saveCfg(c).then(function(){setMsg('cfgMsg','Cuentas fijas guardadas.')}).catch(function(){setMsg('cfgMsg','Guardado solo en este celular.')});
   });
