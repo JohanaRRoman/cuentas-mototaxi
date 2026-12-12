@@ -211,6 +211,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .grp .grid{grid-template-columns:1fr;gap:8px;padding-bottom:12px}
 .grp label{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;color:var(--fg);font-size:14px}
 .grp label input,.grp label select{width:150px;flex:none;text-align:right}
+.vj{grid-column:1/-1;border:1px solid var(--accent);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.vj h3{margin:0;font-size:13px;color:var(--accent-ink)}
+.vj .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.vj .tbl td,.vj .tbl th{padding:5px 3px}
+.vj .x{font:inherit;font-size:12px;background:none;border:1px solid var(--line);border-radius:6px;color:var(--bad);padding:3px 7px;cursor:pointer}
+.vj .res{font-size:12.5px;color:var(--muted)}
+.vj .res:empty{display:none}
 </style>
 </head>
 <body>
@@ -231,6 +238,19 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       <h2>Registro del día</h2>
       <div class="grid">
         <label class="full">Fecha<input type="date" id="fecha"></label>
+        <div class="vj">
+          <h3>Anotar carrera por carrera</h3>
+          <div class="g2">
+            <label>Valor<input id="vValor" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+            <label>Recorrido (km)<input id="vKm" inputmode="decimal" placeholder="0" autocomplete="off"></label>
+            <label>Hora (vacía = ahora)<input type="time" id="vHora"></label>
+            <label>Duración (min)<input id="vMin" inputmode="numeric" placeholder="Opcional" autocomplete="off"></label>
+          </div>
+          <button type="button" class="btn" id="vAdd">+ Agregar carrera</button>
+          <div class="msg" id="vMsg" role="status"></div>
+          <div id="vLista"></div>
+          <div class="res" id="vRes"></div>
+        </div>
         <label class="full">Base de cambio (sencillo con el que inicio; no se suma)<input id="baseCfg" inputmode="numeric" placeholder="0" autocomplete="off"></label>
         <label>Lo que entró (carreras)<input id="ingreso" inputmode="numeric" placeholder="0" autocomplete="off"></label>
         <label>N.º de carreras<input id="carreras" inputmode="numeric" placeholder="0" autocomplete="off"></label>
@@ -392,6 +412,62 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     return {k:'bad',t:'Perdió'};
   }
   function form(){return {ingreso:num($('ingreso').value),carreras:num($('carreras').value),gasolina:num($('gasolina').value),otros:num($('otros').value),sueldo:(dias[$('fecha').value]&&dias[$('fecha').value].sueldo!=null)?dias[$('fecha').value].sueldo:cfg.sueldo,ahorro:(dias[$('fecha').value]&&dias[$('fecha').value].ahorro!=null)?dias[$('fecha').value].ahorro:cfg.ahorro,ahp:$('ahCheck').checked?((dias[$('fecha').value]&&dias[$('fecha').value].ahp>0)?dias[$('fecha').value].ahp:cfg.ahPers):0}}
+
+  function viajesDe(k){return (dias[k]&&dias[k].viajes)||[]}
+  function dec(v){return Math.round((parseFloat(String(v||'').replace(',','.'))||0)*10)/10}
+  function coma(n){return String(Math.round(n*10)/10).replace('.',',')}
+  function hora12(h){if(!h)return '-';var p=h.split(':'),n=+p[0];return (n%12||12)+':'+p[1]+(n<12?' a. m.':' p. m.')}
+  function renderViajes(){
+    var k=$('fecha').value,l=viajesDe(k).slice().sort(function(a,b){return a.hora.localeCompare(b.hora)}),box=$('vLista');
+    box.innerHTML='';$('vRes').textContent='';
+    if(!l.length)return;
+    var t=document.createElement('table');t.className='tbl';
+    t.innerHTML='<tr><th>Hora</th><th>Valor</th><th>Km</th><th>Min</th><th></th></tr>';
+    var tot=0,km=0,conKm=0,min=0;
+    l.forEach(function(v){
+      tot+=v.valor;min+=v.min||0;if(v.km>0){km+=v.km;conKm+=v.valor}
+      var tr=t.insertRow();
+      [hora12(v.hora),fmt(v.valor),v.km?coma(v.km):'-',v.min?String(v.min):'-'].forEach(function(x){tr.insertCell().textContent=x});
+      var b=document.createElement('button');b.type='button';b.className='x';b.textContent='✕';b.setAttribute('aria-label','Quitar carrera');
+      b.addEventListener('click',function(){
+        if(!b.dataset.sure){b.dataset.sure='1';b.textContent='¿Quitar?';setTimeout(function(){delete b.dataset.sure;b.textContent='✕'},3000);return}
+        cambiarViaje(k,v,-1);
+      });
+      tr.insertCell().appendChild(b);
+    });
+    box.appendChild(t);
+    $('vRes').textContent=l.length+(l.length===1?' carrera':' carreras')+' con detalle: '+fmt(tot)+' · promedio '+fmt(tot/l.length)+(km?' · '+coma(km)+' km · '+fmt(conKm/km)+' por km':'')+(min?' · '+min+' min':'');
+  }
+  // suma (signo 1) o resta (signo -1) una carrera al día y lo guarda
+  function cambiarViaje(k,v,signo){
+    if(isClosed(k)){setMsg('vMsg','Ese mes está cerrado. Reábrelo para cambiarlo.');return false}
+    var antes=dias[k];
+    var r=Object.assign({},antes||form(),{fecha:k});
+    if(!antes){r.ingreso=form().ingreso;r.carreras=form().carreras;r.nota=$('nota').value.trim()}
+    r.viajes=(r.viajes||[]).filter(function(x){return x.id!==v.id});
+    if(signo>0)r.viajes.push(v);
+    r.ingreso=Math.max(0,(r.ingreso||0)+signo*v.valor);
+    r.carreras=Math.max(0,(r.carreras||0)+signo);
+    dias[k]=r;
+    var p;
+    if(store&&antes){
+      // cambios parciales: si dos celulares anotan a la vez, no se pisan
+      var F=firebase.firestore.FieldValue;
+      p=store.collection('dias').doc(k).set({viajes:signo>0?F.arrayUnion(v):F.arrayRemove(v),ingreso:F.increment(signo*v.valor),carreras:F.increment(signo)},{merge:true});
+    }else p=saveDay(k,r);
+    loadDay();
+    p.then(function(){setMsg('vMsg',signo>0?'Carrera guardada.':'Carrera quitada.')}).catch(function(){setMsg('vMsg','No se pudo guardar en la base.')});
+    return true;
+  }
+  $('vValor').addEventListener('input',function(){this.value=dots(num(this.value))});
+  $('vAdd').addEventListener('click',function(){
+    var k=$('fecha').value,val=num($('vValor').value);
+    if(!k){setMsg('vMsg','Elige la fecha.');return}
+    if(!val){setMsg('vMsg','Escribe el valor de la carrera.');return}
+    var n=new Date();
+    var v={id:'v'+Date.now()+Math.floor(Math.random()*1000),hora:$('vHora').value||pad(n.getHours())+':'+pad(n.getMinutes()),valor:val,km:dec($('vKm').value),min:num($('vMin').value)};
+    if(cambiarViaje(k,v,1)){$('vValor').value='';$('vKm').value='';$('vHora').value='';$('vMin').value=''}
+  });
 
   function renderLive(){
     var r=form(), c=calc(r), tiene=r.ingreso>0||r.gasolina>0||r.otros>0;
@@ -616,7 +692,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       w.append(d,n,s2);b.appendChild(w);
     });
   }
-  function all(){renderLive();renderMes();renderHist();renderFondo();renderCierres();renderGas()}
+  function all(){renderViajes();renderLive();renderMes();renderHist();renderFondo();renderCierres();renderGas()}
 
   var FIJO=window.matchMedia('(min-width:900px) and (min-height:520px)');
   var pg=null;
@@ -642,36 +718,32 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     var o=lsRead();o.dias=o.dias||{};o.dias[k]=r;lsWrite(o);return Promise.resolve();
   }
   function delDay(k){
-    var o=lsRead();if(o.dias)delete o.dias[k];lsWrite(o);
     if(store){return store.collection('dias').doc(k).delete()}
-    return Promise.resolve();
+    var o=lsRead();if(o.dias)delete o.dias[k];lsWrite(o);return Promise.resolve();
   }
   function saveRet(id,r){
     if(store){return store.collection('retiros').doc(id).set(r)}
     var o=lsRead();o.retiros=o.retiros||{};o.retiros[id]=r;lsWrite(o);return Promise.resolve();
   }
   function delRet(id){
-    var o=lsRead();if(o.retiros)delete o.retiros[id];lsWrite(o);
     if(store){return store.collection('retiros').doc(id).delete()}
-    return Promise.resolve();
+    var o=lsRead();if(o.retiros)delete o.retiros[id];lsWrite(o);return Promise.resolve();
   }
   function saveCierre(ym,o){
     if(store){return store.collection('cierres').doc(ym).set(o)}
     var x=lsRead();x.cierres=x.cierres||{};x.cierres[ym]=o;lsWrite(x);return Promise.resolve();
   }
   function delCierre(ym){
-    var x=lsRead();if(x.cierres)delete x.cierres[ym];lsWrite(x);
     if(store){return store.collection('cierres').doc(ym).delete()}
-    return Promise.resolve();
+    var x=lsRead();if(x.cierres)delete x.cierres[ym];lsWrite(x);return Promise.resolve();
   }
   function saveTq(id,r){
     if(store){return store.collection('tanqueos').doc(id).set(r)}
     var o=lsRead();o.tanqueos=o.tanqueos||{};o.tanqueos[id]=r;lsWrite(o);return Promise.resolve();
   }
   function delTq(id){
-    var o=lsRead();if(o.tanqueos)delete o.tanqueos[id];lsWrite(o);
     if(store){return store.collection('tanqueos').doc(id).delete()}
-    return Promise.resolve();
+    var o=lsRead();if(o.tanqueos)delete o.tanqueos[id];lsWrite(o);return Promise.resolve();
   }
   function saveCfg(c){
     if(store){return store.collection('config').doc('main').set(c)}
@@ -790,14 +862,15 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       setMsg('msg','El día está en cero. Si no trabajaste no hace falta guardarlo; si quieres guardarlo en cero, toca de nuevo.');window.__okcero=true;return}
     window.__okcero=false;
     r.nota=$('nota').value.trim();r.fecha=k;
+    if(viajesDe(k).length)r.viajes=viajesDe(k);
     dias[k]=r;all();$('borrar').hidden=false;$('guardar').textContent='Actualizar día';
     saveDay(k,r).then(function(){setMsg('msg','Guardado: '+larga(k)+'.')}).catch(function(){setMsg('msg','No se pudo guardar en la base. Quedó en este celular.')});
   });
   $('borrar').addEventListener('click',function(){
     var k=$('fecha').value;if(!dias[k])return;if(isClosed(k)){setMsg('msg','Ese mes está cerrado. Reábrelo para borrar.');return}
-    if(!this.dataset.sure){this.dataset.sure='1';this.textContent='Toca otra vez para borrar';var b=this;setTimeout(function(){delete b.dataset.sure;b.textContent='Borrar'},6000);return}
+    if(!this.dataset.sure){this.dataset.sure='1';this.textContent='Toca otra vez para borrar';var b=this;setTimeout(function(){delete b.dataset.sure;b.textContent='Borrar'},3000);return}
     delete this.dataset.sure;this.textContent='Borrar';
-    delete dias[k];loadDay();delDay(k).then(function(){setMsg('msg','Día borrado.')}).catch(function(e){setMsg('msg','No se pudo borrar en la base ('+((e&&e.code)||'error')+'). Revisa las reglas de Firestore.')});
+    delete dias[k];loadDay();delDay(k).then(function(){setMsg('msg','Día borrado.')});
   });
   $('cfgSave').addEventListener('click',function(){
     var c={cuota:num($('cuota').value),periodo:$('periodo').value,diasTrab:num($('diasTrab').value),tqMonto:num($('tqMonto').value),tqDias:num($('tqDias').value),ahorro:num($('ahCfg').value),papSoat:num($('papSoat').value),papTec:num($('papTec').value),papImp:num($('papImp').value),mAceite:num($('mAceite').value),mLlantas:num($('mLlantas').value),mFrenos:num($('mFrenos').value),mKit:num($('mKit').value),papOtros:num($('papOtros').value),sueldo:num($('sdCfg').value),ahPers:num($('ahpCfg').value),base:cfg.base||0,v:2};
